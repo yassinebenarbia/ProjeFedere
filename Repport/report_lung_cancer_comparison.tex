@@ -1,0 +1,192 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\title{Comparative Evaluation of CNN, DenseNet121, and HOG--SVM Models for Lung Image Classification}
+\author{}
+\author{Mohamed Yassine Ben Arbia, Myriam Smida\\[0.5em]
+Deep Learning Experiment Report}
+\date{November 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Automated analysis of lung images has the potential to support the identification of abnormal tissue, but high predictive performance on a public dataset does not automatically imply clinical usefulness. This report compares three already-trained binary image classifiers for distinguishing lung adenocarcinoma images (\texttt{lung\_aca}) from benign lung tissue images (\texttt{lung\_bnt}): a compact convolutional neural network (CNN), a DenseNet121 model, and a support-vector machine (SVM) using histogram of oriented gradients (HOG) features. The models were loaded from saved artifacts and evaluated on the complete experimental image collection without additional training. The observed accuracy and macro-F1 scores were 0.998 for the CNN, 0.999 for DenseNet121, and 0.989 for the SVM. DenseNet121 therefore produced the highest measured score, but its improvement over the CNN was very small relative to its larger parameter count. The CNN provided the most attractive balance between performance, model size, and interpretability. These results must be considered preliminary: because evaluation was performed without an independent patient-level test set, they may overestimate generalization and may reflect dataset-specific shortcuts.\end{abstract}
+
+\section{Introduction}
+
+Lung cancer is a major medical problem in which computer vision may assist image interpretation and reduce the workload of specialists. In this experiment, the task is a binary image classification problem. The two classes are lung adenocarcinoma (\texttt{lung\_aca}), representing cancerous lung cells, and benign lung tissue (\texttt{lung\_bnt}), representing non-cancerous tissue. The objective is to compare a compact CNN, a deeper DenseNet-based model, and a classical SVM under a common evaluation procedure.
+
+The comparison is motivated by a practical question: does a more complex model provide a meaningful advantage over a smaller model or a classical feature-based method? Predictive performance is only one part of this question. Storage, computational cost, and interpretability are also important, especially in a medical setting where a model may need to run on constrained hardware and its decisions should be inspected by experts.
+
+The experiment deliberately evaluates the saved models rather than retraining them. This makes the notebook a model comparison and inspection tool, not a complete estimate of clinical generalization. The remainder of this report describes the approaches, experimental protocol, findings, interpretability considerations, and limitations.
+
+\section{Related Work}
+
+\subsection{Image classification with convolutional networks}
+
+Convolutional neural networks learn local visual patterns through convolutional filters and progressively combine them into higher-level representations. They are well suited to images because the architecture preserves spatial structure and shares parameters across locations. A compact CNN can therefore learn task-specific texture and shape cues with relatively few parameters.
+
+\subsection{DenseNet architectures}
+
+DenseNet connects each layer to subsequent layers within a dense block, encouraging feature reuse and improving gradient flow. DenseNet121 is considerably deeper than the compact CNN used here and can represent more complex visual patterns. Its capacity, however, increases memory and computation requirements and can also make overfitting easier when the training distribution is narrow.
+
+\subsection{Support-vector machines and HOG features}
+
+An SVM separates examples in a feature space using a maximum-margin decision boundary. In this experiment, the raw images are converted to HOG descriptors, which encode local edge orientations and texture structure. An RBF-kernel SVM then classifies the resulting vectors. This approach is useful as a classical baseline, but HOG features do not learn task-specific representations in the same way as a CNN.
+
+\subsection{Interpretability}
+
+Gradient-weighted class activation mapping (Grad-CAM) can identify image regions that influence a CNN or DenseNet prediction. For the SVM, the decision function is less directly visualizable; occlusion sensitivity can be used by masking image regions and measuring the change in the decision score. These methods indicate model sensitivity or attention, not medical causality. Their outputs should therefore be interpreted with domain expertise.
+
+\section{Proposed Approaches}
+
+The three saved models were compared without changing their learned weights.
+
+\begin{enumerate}
+    \item \textbf{CNN:} a compact convolutional classifier with approximately 390 thousand learned parameters. It receives RGB images resized to $224\times224$ pixels.
+    \item \textbf{DenseNet121:} a deeper convolutional model with approximately 7.04 million learned parameters. It also receives $224\times224$ RGB images and uses the preprocessing stored in the model.
+    \item \textbf{HOG--SVM:} an RBF-kernel SVM operating on 8,100 HOG features extracted from $128\times128$ RGB images. The saved SVM contains 5,324 support vectors.
+\end{enumerate}
+
+The neural models were loaded from \texttt{model.keras} files and the SVM was loaded from its \texttt{model.joblib} file. The comparison notebook reconstructed the SVM HOG preprocessing so that the saved classifier received the same type of features used during its original training.
+
+\section{Experimental Protocol}
+
+\subsection{Dataset}
+
+The dataset contains two directory-based classes: \texttt{lung\_aca} and \texttt{lung\_bnt}. Each class contains approximately 5,000 images in the repository. For the reported notebook run, 500 images per class were selected, giving 1,000 evaluated images in total. The selection was reproducible through a fixed random seed.
+
+The use of a subset makes the experiment practical on available hardware, but it also means that the reported values are specific to the selected images. The data are image-level observations; patient identifiers and acquisition-site information were not available in the experiment context.
+
+\subsection{Evaluation procedure}
+
+No train/test split was performed in the comparison notebook because the models already existed and no training was carried out. All selected images were passed through each loaded model, and predictions were compared with the directory labels. Accuracy and macro-F1 were reported, together with class-wise classification reports and confusion matrices.
+
+This procedure is useful for checking consistency and comparing the saved artifacts, but it is not an unbiased estimate of performance on unseen data if the evaluated images were part of the models' training data. This distinction is central to interpreting the results.
+
+\section{Results and Discussion}
+
+\subsection{Predictive performance}
+
+\begin{table}[ht]
+\centering
+\caption{Observed performance on the complete experimental image collection.}
+\label{tab:performance}
+\begin{tabular}{lcc}
+\hline
+Model & Accuracy & Macro-F1 \\
+\hline
+CNN & 0.998 & 0.998 \\
+DenseNet121 & 0.999 & 0.999 \\
+HOG--SVM & 0.989 & 0.989 \\
+\hline
+\end{tabular}
+\end{table}
+
+DenseNet121 achieved the highest measured performance, but the difference from the CNN was only 0.1 percentage points. Both neural models substantially outperformed the SVM on this evaluation. The SVM nevertheless remained highly competitive, which suggests that the HOG representation captures useful visual structure in this dataset.
+
+These scores should not be interpreted as clinical sensitivity, specificity, or deployment performance. In particular, a very high score obtained on images that may have been used for model development can reflect memorization, near-duplicate images, or simple dataset-specific visual cues.
+
+\subsection{Size and computational cost}
+
+\begin{table}[ht]
+\centering
+\caption{Complexity of the saved model artifacts. File sizes are approximate.}
+\label{tab:complexity}
+\begin{tabular}{lrrr}
+\hline
+Model & Artifact size & Parameters & Additional complexity \\
+\hline
+CNN & 7.5 MB & 390,593 & -- \\
+DenseNet121 & 40.8 MB & 7,038,529 & -- \\
+HOG--SVM & 329.3 MB & -- & 8,100 features; 5,324 SVs \\
+\hline
+\end{tabular}
+\end{table}
+
+The CNN is substantially smaller than DenseNet121 while achieving almost identical measured performance. DenseNet121 uses roughly eighteen times as many learned parameters as the CNN. The SVM has no directly comparable neural parameter count, but its serialized artifact is much larger because it stores the support vectors and associated model state. In the observed notebook run, loading took approximately 1.8 seconds for the CNN, 9.4 seconds for DenseNet121, and 24 seconds for the SVM. These timings are indicative rather than a controlled systems benchmark.
+
+From an engineering perspective, the CNN offers the strongest performance-to-resource ratio. DenseNet121 may be justified when independent validation demonstrates a meaningful improvement, but the current experiment does not establish such an advantage.
+
+\subsection{Interpretability}
+
+The CNN and DenseNet models can be investigated with Grad-CAM. Such maps can reveal whether a prediction is associated with plausible tissue regions or with irrelevant borders, compression artifacts, or background patterns. The CNN's smaller architecture may make this analysis easier to communicate, although interpretability is not guaranteed by model size.
+
+The SVM is interpretable at the feature-engineering level because HOG descriptors describe local edge orientations. However, the RBF kernel combines these features nonlinearly, so the final decision is not a simple list of clinically meaningful rules. Occlusion experiments can provide an image-space approximation of the regions that affect the decision. For all three models, explanations should be checked against expert annotations where available.
+
+\section{Limitations}
+
+\subsection{Evaluation leakage and overfitting}
+
+The largest limitation is the absence of an independent evaluation set. Since the notebook evaluates the complete selected collection, it cannot determine whether the models generalize to unseen images. If training images are included, the near-perfect scores may be inflated. Public datasets can also contain duplicate or near-duplicate images, and images from the same patient may be correlated. A random image-level split would not adequately address patient-level leakage.
+
+The dataset may be visually homogeneous in ways that are not representative of clinical practice. Scanner type, staining, image compression, cropping, and acquisition protocol can create shortcuts. A model may learn these cues instead of pathology.
+
+\subsection{Limited diversity and clinical scope}
+
+The binary labels do not represent the full clinical diagnosis problem. Real diagnostic workflows contain multiple disease types, normal variants, uncertain cases, different modalities, and varying image quality. A single classifier trained on this narrow label space should not be described as a universal lung-cancer diagnostic model.
+
+The available context does not provide patient-level metadata, hospital information, or external cohorts. Consequently, robustness across patients, institutions, scanners, and populations cannot be assessed.
+
+\subsection{Augmentation is not a complete solution}
+
+Data augmentation such as small rotations, flips, crops, brightness changes, blur, and noise may reduce sensitivity to harmless image variation. MixUp or CutMix may also be explored cautiously. However, augmentation creates synthetic variation around the existing examples; it cannot replace genuinely independent patients, hospitals, scanners, or disease presentations. Augmentation must also preserve medically meaningful structures and should not create unrealistic images.
+
+\section{Recommended Improvements}
+
+The following protocol would provide stronger evidence:
+
+\begin{enumerate}
+    \item Remove duplicates and near-duplicates before splitting the data.
+    \item Split at the patient or study level, never only at the image level.
+    \item Reserve a completely untouched test set and report sensitivity, specificity, balanced accuracy, macro-F1, ROC-AUC, and calibration.
+    \item Validate on an external dataset from a different source, hospital, or acquisition protocol.
+    \item Use augmentation, weight decay, dropout, early stopping, and transfer learning only within the training partition.
+    \item Inspect Grad-CAM and occlusion maps to detect reliance on backgrounds or acquisition artifacts.
+    \item Add an uncertainty or rejection mechanism for low-confidence and out-of-distribution images.
+    \item Consider a hierarchical or domain-aware system rather than forcing diverse images into one universal diagnostic label.
+\end{enumerate}
+
+A hierarchical design could first distinguish usable from unusable images, then classify broad tissue status, and only afterward make a more specific prediction. Separate domain-specific models or domain adaptation may be preferable when images come from substantially different modalities or institutions.
+
+\section{Conclusion}
+
+This experiment compared saved CNN, DenseNet121, and HOG--SVM models for binary lung image classification. DenseNet121 achieved the highest observed accuracy and macro-F1, at 0.999, followed closely by the compact CNN at 0.998. The SVM reached 0.989 and demonstrated that a classical feature-based approach can remain competitive on a constrained public dataset.
+
+The most important practical finding is that the CNN provides an attractive compromise: it is much smaller than DenseNet121, considerably smaller than the SVM artifact, and achieves almost the same observed performance as DenseNet121. DenseNet121 should not be preferred solely because it obtained the highest score in this evaluation. The difference is too small to justify its additional complexity without independent validation.
+
+The main scientific conclusion is more cautious. Because the complete selected image collection was evaluated and no patient-level external test set was available, the results measure consistency on the available data rather than clinical generalization. Future work should focus on leakage-resistant evaluation, broader and more diverse data, external validation, calibration, uncertainty estimation, and expert review of explanations. These steps are necessary before any of the models could be considered for diagnostic support.
+
+\begin{thebibliography}{9}
+
+\bibitem{lecun1998}
+Y. LeCun, L. Bottou, Y. Bengio, and P. Haffner, ``Gradient-based learning applied to document recognition,'' \emph{Proceedings of the IEEE}, vol. 86, no. 11, pp. 2278--2324, 1998.
+
+\bibitem{huang2017}
+G. Huang, Z. Liu, L. Van Der Maaten, and K. Q. Weinberger, ``Densely connected convolutional networks,'' in \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition}, 2017, pp. 4700--4708.
+
+\bibitem{cortes1995}
+C. Cortes and V. Vapnik, ``Support-vector networks,'' \emph{Machine Learning}, vol. 20, pp. 273--297, 1995.
+
+\bibitem{dalal2005}
+N. Dalal and B. Triggs, ``Histograms of oriented gradients for human detection,'' in \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition}, 2005, pp. 886--893.
+
+\bibitem{selvaraju2017}
+R. R. Selvaraju et al., ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proceedings of the IEEE International Conference on Computer Vision}, 2017, pp. 618--626.
+
+\bibitem{shorten2019}
+C. Shorten and T. M. Khoshgoftaar, ``A survey on image data augmentation for deep learning,'' \emph{Journal of Big Data}, vol. 6, article 60, 2019.
+
+\end{thebibliography}
+
+\end{document}

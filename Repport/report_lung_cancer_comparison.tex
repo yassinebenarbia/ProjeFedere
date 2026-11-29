@@ -7,6 +7,8 @@
 \usepackage{amsmath}
 \usepackage{graphicx}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
 \usepackage[hidelinks]{hyperref}
 
 \title{Comparative Evaluation of CNN, DenseNet121, and HOG--SVM Models for Lung Image Classification}
@@ -59,6 +61,90 @@ The three saved models were compared without changing their learned weights.
 \end{enumerate}
 
 The neural models were loaded from \texttt{model.keras} files and the SVM was loaded from its \texttt{model.joblib} file. The comparison notebook reconstructed the SVM HOG preprocessing so that the saved classifier received the same type of features used during its original training.
+
+\subsection{Architecture schematics and rationale}
+
+The architectures were selected to represent three different levels of modelling complexity: a compact task-specific feature learner, a high-capacity transfer-learning architecture, and a classical engineered-feature classifier. The following diagrams use the visual language of layer blocks and directed connections. They are intentionally schematic: repeated layers are grouped where drawing every internal operation would make the comparison unreadable.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  >=Latex, node distance=9mm and 9mm,
+  block/.style={draw, rounded corners=1pt, minimum height=15mm, minimum width=27mm, align=center, font=\small, fill=blue!8},
+  conv/.style={block, fill=orange!35, minimum width=34mm}, pool/.style={block, fill=green!25}, head/.style={block, fill=violet!18},
+  arrow/.style={-{Latex[length=2.3mm]}, thick}
+]
+\node[block, fill=blue!18] (input) {Input\\$224\times224\times3$};
+\node[block, right=of input] (aug) {Augmentation\\+ Rescaling};
+\node[conv, right=of aug] (c1) {Stage 1\\Conv $32$\\BatchNorm + Pool};
+\node[conv, right=of c1] (c2) {Stage 2\\Conv $64$\\BatchNorm + Pool};
+\node[conv, right=of c2] (c3) {Stage 3\\Conv $128$\\BatchNorm + Pool};
+\node[conv, right=of c3] (c4) {Stage 4\\Conv $256$\\BatchNorm};
+\node[head, right=of c4] (gap) {Global\\Average Pool};
+\node[head, right=of gap] (drop) {Dropout\\$p=0.4$};
+\node[head, right=of drop] (out) {Dense(1)\\Sigmoid};
+\foreach \a/\b in {input/aug,aug/c1,c1/c2,c2/c3,c3/c4,c4/gap,gap/drop,drop/out}
+  \draw[arrow] (\a) -- (\b);
+\end{tikzpicture}}
+\caption{\scriptsize\textit{CNN architecture.} Layer-level schematic of the saved model. Convolutional stages learn progressively richer spatial features, while global average pooling keeps the classifier compact.}
+\label{fig:cnn-architecture}
+\end{figure}
+
+The CNN was chosen as a lightweight baseline that learns spatial features directly from pixels. The successive convolution and pooling blocks capture increasingly abstract patterns while global average pooling reduces the number of final parameters. This architecture is appropriate when computational cost, storage, and a relatively simple visual explanation are important. It also provides a meaningful reference against which the deeper DenseNet can be judged.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  >=Latex, node distance=9mm and 9mm,
+  block/.style={draw, rounded corners=1pt, minimum height=17mm, minimum width=29mm, align=center, font=\small, fill=blue!8},
+  dense/.style={block, fill=orange!35, minimum width=38mm}, trans/.style={block, fill=green!25}, head/.style={block, fill=violet!18},
+  arrow/.style={-{Latex[length=2.3mm]}, thick}, skip/.style={-{Latex[length=1.8mm]}, thick, blue!65}
+]
+\node[block, fill=blue!18] (input) {Input\\$224\times224\times3$};
+\node[block, right=of input] (prep) {Augment +\\preprocess};
+\node[dense, right=of prep] (d1) {Dense Block 1\\$6$ layers\\feature concatenation};
+\node[trans, right=of d1] (t1) {Transition 1\\$1\times1$ Conv + Pool};
+\node[dense, right=of t1] (d2) {Dense Block 2\\$12$ layers\\feature concatenation};
+\node[trans, right=of d2] (t2) {Transition 2\\$1\times1$ Conv + Pool};
+\node[dense, right=of t2] (d3) {Dense Blocks 3--4\\$24+16$ layers};
+\node[head, right=of d3] (gap) {Global\\Average Pool};
+\node[head, right=of gap] (out) {Dropout\\Dense(1)\\Sigmoid};
+\foreach \a/\b in {input/prep,prep/d1,d1/t1,t1/d2,d2/t2,t2/d3,d3/gap,gap/out}
+  \draw[arrow] (\a) -- (\b);
+\draw[skip] (d1.north) .. controls +(0,12mm) and +(0,12mm) .. node[above,font=\scriptsize]{dense connections} (d1.north east);
+\draw[skip] (d2.north) .. controls +(0,12mm) and +(0,12mm) .. (d2.north east);
+\end{tikzpicture}}
+\caption{\scriptsize\textit{DenseNet121 architecture.} Grouped schematic of the saved backbone. Each dense block passes earlier feature maps to later layers through concatenation.}
+\label{fig:densenet-architecture}
+\end{figure}
+
+DenseNet121 was chosen to test whether a deeper architecture with dense feature reuse improves the classification result. Its backbone can represent fine-grained texture and morphology, and its learned features can benefit from transfer learning. The trade-off is a much larger model and a more complex decision process. DenseNet is therefore useful as a high-capacity upper baseline, but its additional complexity should be justified by performance on independent data rather than by a small improvement on the current evaluation.
+
+\begin{figure}[ht]
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[
+  >=Latex, node distance=14mm and 14mm,
+  block/.style={draw, rounded corners=1pt, minimum height=18mm, minimum width=34mm, align=center, font=\small, fill=blue!8},
+  feat/.style={block, fill=orange!35, minimum width=40mm}, model/.style={block, fill=violet!20, minimum width=48mm}, result/.style={block, fill=green!25},
+  arrow/.style={-{Latex[length=2.3mm]}, thick}
+]
+\node[block, fill=blue!18] (input) {RGB image\\$128\times128\times3$};
+\node[feat, right=of input] (hog) {HOG descriptor\\orientations $=9$\\cell $=8\times8$};
+\node[feat, right=of hog] (vector) {Feature vector\\8,100 values};
+\node[block, right=of vector] (scale) {StandardScaler};
+\node[model, right=of scale] (svm) {RBF-kernel SVM\\$C=10$\\5,324 support vectors};
+\node[result, right=of svm] (out) {Binary\\decision};
+\foreach \a/\b in {input/hog,hog/vector,vector/scale,scale/svm,svm/out}
+  \draw[arrow] (\a) -- (\b);
+\end{tikzpicture}}
+\caption{\scriptsize\textit{HOG--SVM architecture.} Feature-engineering and classification flow of the saved pipeline.}
+\label{fig:svm-architecture}
+\end{figure}
+
+The SVM was selected as a non-deep-learning baseline. HOG makes the representation explicit by describing local edge orientations, while the RBF kernel allows nonlinear separation. This approach tests whether engineered visual features are sufficient for the task and gives a useful computational comparison. It is less capable of learning new domain-specific features than the neural models, and its support-vector representation explains why the serialized model is relatively large.
 
 \section{Experimental Protocol}
 
